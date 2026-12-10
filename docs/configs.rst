@@ -48,6 +48,21 @@ RemoteStorageManagerConfig
   * Valid Values: non-null string
   * Importance: high
 
+``iceberg.catalog.cache.enabled``
+  Whether to enable caching for Iceberg catalog table metadata. When disabled, all catalog operations bypass cache. Default is true.
+
+  * Type: boolean
+  * Default: true
+  * Importance: medium
+
+``iceberg.catalog.cache.expiration.ms``
+  Cache expiration time in milliseconds for Iceberg catalog table metadata. Default is 600000 (10 minutes). Higher values reduce catalog backend load but increase risk of stale metadata in multi-writer scenarios.
+
+  * Type: long
+  * Default: 600000 (10 minutes)
+  * Valid Values: [1,...]
+  * Importance: medium
+
 ``iceberg.catalog.class``
   The Iceberg catalog implementation class
 
@@ -78,11 +93,11 @@ RemoteStorageManagerConfig
   * Importance: medium
 
 ``upload.rate.limit.bytes.per.second``
-  Upper bound on bytes to upload (therefore read from disk) per second. Rate limit must be equal or larger than 1 MiB/sec as minimal upload throughput.
+  Upper bound on bytes to upload (therefore read from disk) per second. Rate limit must be equal or larger than 1 MiB/sec and less than 953 Mib/sec (10^9 byte/sec).
 
   * Type: int
   * Default: null
-  * Valid Values: null or [1048576,...]
+  * Valid Values: null or [1048576,...,1000000000]
   * Importance: medium
 
 ``custom.metadata.fields.include``
@@ -109,7 +124,15 @@ RemoteStorageManagerConfig
   * Importance: low
 
 ``metrics.recording.level``
-  The highest recording level for metrics.
+  The highest recording level for metrics. It has three levels for recording metrics - info, debug, and trace.
+
+   
+
+  INFO level records only essential metrics necessary for monitoring system performance and health. It collects vital data without gathering too much detail, making it suitable for production environments where minimal overhead is desired.
+
+  DEBUG level records most metrics, providing more detailed information about the system's operation. It's useful for development and testing environments where you need deeper insights to debug and fine-tune the application.
+
+  TRACE level records all possible metrics, capturing every detail about the system's performance and operation. It's best for controlled environments where in-depth analysis is required, though it can introduce significant overhead.
 
   * Type: string
   * Default: INFO
@@ -321,7 +344,7 @@ Storage Backends
 Under ``storage.``
 
 -----------------
-AzureBlobStorageStorageConfig
+AzureBlobStorageConfig
 -----------------
 ``azure.container.name``
   Azure container to store log segments
@@ -381,7 +404,7 @@ AzureBlobStorageStorageConfig
 
 
 -----------------
-AzureBlobStorageStorageConfig
+GcsStorageConfig
 -----------------
 ``gcs.bucket.name``
   GCS bucket to store log segments
@@ -406,7 +429,7 @@ AzureBlobStorageStorageConfig
   * Importance: medium
 
 ``gcs.credentials.path``
-  The path to a GCP credentials file. Cannot be set together with "gcs.credentials.json" or "gcs.credentials.default"
+  The path to a GCP credentials file. This can be standard GCP credentials format, or JSON with a single `access_token` field. Cannot be set together with "gcs.credentials.json" or "gcs.credentials.default"
 
   * Type: string
   * Default: null
@@ -497,7 +520,7 @@ S3StorageConfig
 
   * Type: int
   * Default: 26214400
-  * Valid Values: [5242880,...,2147483647]
+  * Valid Values: [5242880,...,2147483639]
   * Importance: medium
 
 ``aws.certificate.check.enabled``
@@ -532,7 +555,7 @@ S3StorageConfig
   * Importance: low
 
 ``s3.endpoint.url``
-  Custom S3 endpoint URL. To be used with custom S3-compatible backends (e.g. minio).
+  Custom S3 endpoint URL. To be used with custom S3-compatible backends (e.g. SeaweedFS).
 
   * Type: string
   * Default: null
@@ -540,7 +563,7 @@ S3StorageConfig
   * Importance: low
 
 ``s3.path.style.access.enabled``
-  Whether to use path style access or virtual hosts. By default, empty value means S3 library will auto-detect. Amazon S3 uses virtual hosts by default (true), but other S3-compatible backends may differ (e.g. minio).
+  Whether to use path style access or virtual hosts. By default, empty value means S3 library will auto-detect. Amazon S3 uses virtual hosts by default (true), but other S3-compatible backends may differ (e.g. SeaweedFS).
 
   * Type: boolean
   * Default: null
@@ -551,7 +574,7 @@ S3StorageConfig
 
   * Type: string
   * Default: STANDARD
-  * Valid Values: [STANDARD, REDUCED_REDUNDANCY, STANDARD_IA, ONEZONE_IA, INTELLIGENT_TIERING, GLACIER, DEEP_ARCHIVE, OUTPOSTS, GLACIER_IR, SNOW, EXPRESS_ONEZONE, FSX_OPENZFS]
+  * Valid Values: [STANDARD, REDUCED_REDUNDANCY, STANDARD_IA, ONEZONE_IA, INTELLIGENT_TIERING, GLACIER, DEEP_ARCHIVE, OUTPOSTS, GLACIER_IR, SNOW, EXPRESS_ONEZONE, FSX_OPENZFS, FSX_ONTAP, AWS_BACKUP_WARM, AWS_BACKUP_LOW_COST_WARM]
   * Importance: low
 
 

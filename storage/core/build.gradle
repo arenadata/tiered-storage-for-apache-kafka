@@ -19,7 +19,7 @@ plugins {
     id 'java-test-fixtures'
 }
 
-archivesBaseName = "storage-core"
+base.archivesName = "storage-core"
 
 dependencies {
     compileOnly "io.arenadata.kafka:kafka-clients:$kafkaVersion"
@@ -31,5 +31,5 @@ dependencies {
 
     testFixturesImplementation "io.arenadata.kafka:kafka-clients:$kafkaVersion"
 
-    testFixturesImplementation "org.testcontainers:junit-jupiter:$testcontainersVersion"
+    testFixturesImplementation "org.testcontainers:testcontainers-junit-jupiter:$testcontainersVersion"
 }

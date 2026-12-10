@@ -17,18 +17,21 @@
 plugins {
     id 'java-library'
 }
-archivesBaseName = "core"
+base.archivesName = "core"
 
 ext {
     // Keep empty lines between versions to avoid conflicts on mass update (e.g. Dependabot).
 
-    bouncyCastleVersion = "1.80"
+    bouncyCastleVersion = "1.86"
 
-    caffeineVersion = "3.2.0"
+    caffeineVersion = "3.3.1"
 
-    zstdVersion = "1.5.7-4"
+    zstdVersion = "1.5.7-10"
+    // Oldest versions that Kafka ships. The broker provides snappy and lz4 at runtime.
+    snappyVersion = "1.1.10.5"
+    lz4Version = "1.8.0"
 
-    icebergVersion = "1.10.0"
+    icebergVersion = "1.11.0"
 
     parquetVersion = "1.15.2"
 
@@ -46,6 +49,8 @@ dependencies {
     implementation "com.fasterxml.jackson.datatype:jackson-datatype-jdk8:$jacksonVersion"
 
     implementation "com.github.luben:zstd-jni:$zstdVersion"
+    compileOnly "org.xerial.snappy:snappy-java:$snappyVersion"
+    compileOnly "org.lz4:lz4-java:$lz4Version"
 
     implementation("com.github.ben-manes.caffeine:caffeine:$caffeineVersion") {
         exclude group: 'org.checkerframework', module: 'checker-qual'
@@ -66,7 +71,7 @@ dependencies {
     // ---
     // The following dependencies are needed only for the structure providers.
     // Keep this in mind when extracting them into a separate project.
-    implementation("io.confluent:kafka-avro-serializer:8.0.0") {
+    implementation("io.confluent:kafka-avro-serializer:8.2.0") {
         exclude group: "org.slf4j"
         exclude group: 'org.apache.kafka', module: 'kafka-clients'
         exclude group: 'com.fasterxml.jackson.core', module: 'jackson-databind'

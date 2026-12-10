@@ -31,7 +31,7 @@ kafka_image=apache/kafka:3.9.0
 
 .PHONY: create_topic_by_size_ts
 create_topic_by_size_ts:
-	docker run --network host $(kafka_image) \
+	docker run --rm --network host $(kafka_image) \
 		/opt/kafka/bin/kafka-topics.sh \
 		--bootstrap-server $(bootstrap_server_host) \
 		--create \
@@ -46,7 +46,7 @@ create_topic_by_size_ts:
 
 .PHONY: create_topic_by_time_ts
 create_topic_by_time_ts:
-	docker run --network host $(kafka_image) \
+	docker run --rm --network host $(kafka_image) \
 		/opt/kafka/bin/kafka-topics.sh \
 		--bootstrap-server $(bootstrap_server_host) \
 		--create \
@@ -60,7 +60,7 @@ create_topic_by_time_ts:
 
 .PHONY: create_topic_by_size_no_ts
 create_topic_by_size_no_ts:
-	docker run --network host $(kafka_image) \
+	docker run --rm --network host $(kafka_image) \
 		/opt/kafka/bin/kafka-topics.sh \
 		--bootstrap-server $(bootstrap_server_host) \
 		--create \
@@ -73,7 +73,7 @@ create_topic_by_size_no_ts:
 
 .PHONY: create_topic_by_time_no_ts
 create_topic_by_time_no_ts:
-	docker run --network host $(kafka_image) \
+	docker run --rm --network host $(kafka_image) \
 		/opt/kafka/bin/kafka-topics.sh \
 		--bootstrap-server $(bootstrap_server_host) \
 		--create \
@@ -89,7 +89,7 @@ throughput = 1000
 
 .PHONY: fill_topic
 fill_topic:
-	docker run --network host $(kafka_image) \
+	docker run --rm --network host $(kafka_image) \
 		/opt/kafka/bin/kafka-producer-perf-test.sh \
 		--producer-props bootstrap.servers=$(bootstrap_server_host) \
 		--topic $(topic) \
@@ -105,9 +105,9 @@ run_local_fs:
 run_s3_aws:
 	docker compose -f compose-s3-aws.yml up
 
-.PHONY: run_s3_minio
-run_s3_minio:
-	docker compose -f compose-s3-minio.yml up
+.PHONY: run_s3_local
+run_s3_local:
+	docker compose -f compose-s3-local.yml up
 
 .PHONY: run_gcs_fake_gcs_server
 run_gcs_fake_gcs_server:
@@ -120,18 +120,18 @@ run_azure_blob_azurite:
 docker_volume:
 	cd .. && ./gradlew copyDistFiles
 
-.PHONY: run_kraft_s3_minio
-run_kraft_s3_minio: docker_volume
-	docker compose -f compose-kraft-s3-minio.yml up
+.PHONY: run_kraft_s3_local
+run_kraft_s3_local: docker_volume
+	docker compose -f compose-kraft-s3-local.yml up
 
 .PHONY: clean
 clean:
-	docker compose -f compose-local-fs.yml down
-	docker compose -f compose-s3-aws.yml down
-	docker compose -f compose-s3-minio.yml down
-	docker compose -f compose-gcs-fake-gcs-server.yml down
-	docker compose -f compose-azure-blob-azurite.yml down
-	docker compose -f compose-kraft-s3-minio.yml down
+	docker compose -f compose-local-fs.yml down -v
+	docker compose -f compose-s3-aws.yml down -v
+	docker compose -f compose-s3-local.yml down -v
+	docker compose -f compose-gcs-fake-gcs-server.yml down -v
+	docker compose -f compose-azure-blob-azurite.yml down -v
+	docker compose -f compose-kraft-s3-local.yml down -v
 
 .PHONY: show_local_data
 show_local_data:
@@ -147,10 +147,12 @@ show_remote_data_fs:
 show_remote_data_s3_aws:
 	aws s3 ls s3://
 
-.PHONY: show_remote_data_s3_minio
-show_remote_data_s3_minio:
-	docker run --rm --network host --entrypoint /usr/bin/bash quay.io/minio/mc \
-		-c "mc alias set mycloud http://localhost:9000 minioadmin minioadmin && mc ls --recursive mycloud/test-bucket | grep $(topic)"
+.PHONY: show_remote_data_s3_local
+show_remote_data_s3_local:
+	docker run --rm --network container:s3 \
+		-e AWS_ACCESS_KEY_ID=admin -e AWS_SECRET_ACCESS_KEY=password -e AWS_DEFAULT_REGION=us-east-1 \
+		amazon/aws-cli:2.38.2 --endpoint-url http://localhost:9000 \
+		s3 ls --recursive s3://test-bucket | grep $(topic)
 
 .PHONY: show_remote_data_gcs_fake_gcs_server
 show_remote_data_gcs_fake_gcs_server:

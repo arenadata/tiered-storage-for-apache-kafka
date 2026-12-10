@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-archivesBaseName = "storage-azure"
+base.archivesName = "storage-azure"
 
 dependencies {
     implementation project(":storage:core")
@@ -33,5 +33,5 @@ dependencies {
 
     testImplementation(testFixtures(project(":storage:core")))
 
-    testImplementation "org.testcontainers:junit-jupiter:$testcontainersVersion"
+    testImplementation "org.testcontainers:testcontainers-junit-jupiter:$testcontainersVersion"
 }

@@ -32,7 +32,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import org.apache.kafka.common.utils.ByteBufferInputStream;
 import org.apache.kafka.common.utils.Time;
 import org.apache.kafka.server.log.remote.storage.LogSegmentData;
 import org.apache.kafka.server.log.remote.storage.RemoteLogSegmentMetadata;
@@ -87,6 +86,7 @@ import io.github.bucket4j.Bucket;
 import org.slf4j.Logger;
 
 class KafkaRemoteStorageManager extends InternalRemoteStorageManager {
+    private final StorageBackend storage;
     private final ObjectFetcher fetcher;
     private final ObjectUploader uploader;
     private final ObjectDeleter deleter;
@@ -114,7 +114,7 @@ class KafkaRemoteStorageManager extends InternalRemoteStorageManager {
     ) {
         super(log, time, config);
 
-        final StorageBackend storage = config.storage();
+        this.storage = config.storage();
         this.fetcher = storage;
         this.uploader = storage;
         this.deleter = storage;
@@ -148,7 +148,7 @@ class KafkaRemoteStorageManager extends InternalRemoteStorageManager {
             .findFirst()
             .orElse(null);
 
-        this.segmentManifestCache = new MemorySegmentManifestCache(config.storage(), mapper);
+        this.segmentManifestCache = new MemorySegmentManifestCache(storage, mapper);
         this.segmentManifestCache.configure(config.segmentManifestCacheConfigs());
     }
 
@@ -327,10 +327,13 @@ class KafkaRemoteStorageManager extends InternalRemoteStorageManager {
                 segmentIndexBuilder
             );
             indexes.add(producerSnapshotIndex);
+            final var leaderEpochBuffer = segmentData.leaderEpochIndex();
+            final byte[] leaderEpochBytes = new byte[leaderEpochBuffer.remaining()];
+            leaderEpochBuffer.get(leaderEpochBytes);
             final var leaderEpoch = transformIndex(
                 RemoteStorageManager.IndexType.LEADER_EPOCH,
-                closableInputStreamHolder.add(new ByteBufferInputStream(segmentData.leaderEpochIndex())),
-                segmentData.leaderEpochIndex().remaining(),
+                closableInputStreamHolder.add(new ByteArrayInputStream(leaderEpochBytes)),
+                leaderEpochBytes.length,
                 maybeEncryptionKey,
                 segmentIndexBuilder
             );
@@ -615,5 +618,10 @@ class KafkaRemoteStorageManager extends InternalRemoteStorageManager {
             segmentKey = objectKeyFactory.key(remoteLogSegmentMetadata, suffix);
         }
         return segmentKey;
+    }
+
+    @Override
+    public void close() throws IOException {
+        storage.close();
     }
 }

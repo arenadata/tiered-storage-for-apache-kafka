@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-archivesBaseName = "storage-gcs"
+base.archivesName = "storage-gcs"
 
 dependencies {
     implementation project(":storage:core")
@@ -27,12 +27,13 @@ dependencies {
         exclude group: 'org.codehaus.mojo', module: 'animal-sniffer-annotations'
         exclude group: 'com.google.guava', module: 'listenablefuture'
     }
+    implementation "com.fasterxml.jackson.core:jackson-databind:$jacksonVersion"
 
     implementation project(":commons")
 
     testImplementation(testFixtures(project(":storage:core")))
 
-    testImplementation "org.testcontainers:junit-jupiter:$testcontainersVersion"
+    testImplementation "org.testcontainers:testcontainers-junit-jupiter:$testcontainersVersion"
 
     testImplementation "io.aiven:testcontainers-fake-gcs-server:$testcontainersFakeGcsServerVersion"
 }

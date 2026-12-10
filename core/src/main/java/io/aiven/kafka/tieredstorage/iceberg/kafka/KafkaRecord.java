@@ -1,5 +1,5 @@
 /*
- * Copyright 2023 Aiven Oy
+ * Copyright 2025 Aiven Oy
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,15 +14,22 @@
  * limitations under the License.
  */
 
-package io.aiven.kafka.tieredstorage.storage.s3;
+package io.aiven.kafka.tieredstorage.iceberg.kafka;
 
-import org.testcontainers.containers.localstack.LocalStackContainer;
-import org.testcontainers.utility.DockerImageName;
+import java.nio.ByteBuffer;
 
-final class S3TestContainer {
-    static LocalStackContainer container() {
-        return new LocalStackContainer(
-            DockerImageName.parse("localstack/localstack:2.2.0")
-        ).withServices(LocalStackContainer.Service.S3);
-    }
+import org.apache.kafka.common.header.Header;
+
+/**
+ * A record of a Kafka log batch. Key and value are {@code null} when absent, and their sizes are then -1.
+ */
+public record KafkaRecord(
+    long offset,
+    long timestamp,
+    int keySize,
+    ByteBuffer key,
+    int valueSize,
+    ByteBuffer value,
+    Header[] headers
+) {
 }

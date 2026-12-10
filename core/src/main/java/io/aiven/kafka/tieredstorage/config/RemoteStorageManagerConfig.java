@@ -34,6 +34,7 @@ import org.apache.kafka.common.metrics.Sensor;
 import org.apache.kafka.common.utils.Utils;
 
 import io.aiven.kafka.tieredstorage.config.validators.Null;
+import io.aiven.kafka.tieredstorage.iceberg.NamespaceAwareCachingCatalog;
 import io.aiven.kafka.tieredstorage.iceberg.StructureProvider;
 import io.aiven.kafka.tieredstorage.manifest.SegmentFormat;
 import io.aiven.kafka.tieredstorage.metadata.SegmentCustomMetadataField;
@@ -89,7 +90,7 @@ public class RemoteStorageManagerConfig extends AbstractConfig {
     private static final String UPLOAD_RATE_LIMIT_BYTES_CONFIG = "upload.rate.limit.bytes.per.second";
     private static final String UPLOAD_RATE_LIMIT_BYTES_DOC = "Upper bound on bytes to upload "
         + "(therefore read from disk) per second. Rate limit must be equal or larger than 1 MiB/sec "
-        + "as minimal upload throughput.";
+        + "and less than 953 Mib/sec (10^9 byte/sec).";
 
     public static final String METRICS_NUM_SAMPLES_CONFIG = CommonClientConfigs.METRICS_NUM_SAMPLES_CONFIG;
     private static final String METRICS_NUM_SAMPLES_DOC = CommonClientConfigs.METRICS_NUM_SAMPLES_DOC;
@@ -114,6 +115,19 @@ public class RemoteStorageManagerConfig extends AbstractConfig {
 
     private static final String ICEBERG_CATALOG_CLASS_CONFIG = ICEBERG_CATALOG_PREFIX + "class";
     private static final String ICEBERG_CATALOG_CLASS_DOC = "The Iceberg catalog implementation class";
+
+    private static final String ICEBERG_CATALOG_CACHE_PREFIX = ICEBERG_CATALOG_PREFIX + "cache.";
+
+    private static final String ICEBERG_CATALOG_CACHE_ENABLED_CONFIG = ICEBERG_CATALOG_CACHE_PREFIX + "enabled";
+    private static final String ICEBERG_CATALOG_CACHE_ENABLED_DOC = "Whether to enable caching for Iceberg catalog "
+        + "table metadata. When disabled, all catalog operations bypass cache. Default is true.";
+
+    private static final String ICEBERG_CATALOG_CACHE_EXPIRATION_MS_CONFIG = ICEBERG_CATALOG_CACHE_PREFIX
+        + "expiration.ms";
+    private static final String ICEBERG_CATALOG_CACHE_EXPIRATION_MS_DOC = "Cache expiration time in milliseconds for "
+        + "Iceberg catalog table metadata. "
+        + "Default is 600000 (10 minutes). "
+        + "Higher values reduce catalog backend load but increase risk of stale metadata in multi-writer scenarios.";
 
     public static ConfigDef configDef() {
         final ConfigDef configDef = new ConfigDef();
@@ -221,7 +235,9 @@ public class RemoteStorageManagerConfig extends AbstractConfig {
             ConfigDef.Type.INT,
             null,
             // at least 1MiB. Not hard-limit, but to avoid a rate too low that could affect other components.
-            Null.or(ConfigDef.Range.atLeast(1024 * 1024)),
+            // The maximum value is 10^9. Since the maximum permitted refill rate in Bucket4j is
+            // 1 token per nanosecond, this means at most 10^9 tokens per second.
+            Null.or(ConfigDef.Range.between(1024 * 1024, 1_000_000_000)),
             ConfigDef.Importance.MEDIUM,
             UPLOAD_RATE_LIMIT_BYTES_DOC
         );
@@ -248,6 +264,23 @@ public class RemoteStorageManagerConfig extends AbstractConfig {
             null,
             ConfigDef.Importance.MEDIUM,
             ICEBERG_CATALOG_CLASS_DOC
+        );
+
+        configDef.define(
+            ICEBERG_CATALOG_CACHE_ENABLED_CONFIG,
+            ConfigDef.Type.BOOLEAN,
+            true,
+            ConfigDef.Importance.MEDIUM,
+            ICEBERG_CATALOG_CACHE_ENABLED_DOC
+        );
+
+        configDef.define(
+            ICEBERG_CATALOG_CACHE_EXPIRATION_MS_CONFIG,
+            ConfigDef.Type.LONG,
+            600_000L,
+            ConfigDef.Range.atLeast(1L),
+            ConfigDef.Importance.MEDIUM,
+            ICEBERG_CATALOG_CACHE_EXPIRATION_MS_DOC
         );
 
         return configDef;
@@ -480,6 +513,13 @@ public class RemoteStorageManagerConfig extends AbstractConfig {
             }
         }
         catalog.initialize("catalog", configs);
-        return catalog;
+
+        final boolean cacheEnabled = getBoolean(ICEBERG_CATALOG_CACHE_ENABLED_CONFIG);
+        if (cacheEnabled) {
+            final long cacheExpirationMs = getLong(ICEBERG_CATALOG_CACHE_EXPIRATION_MS_CONFIG);
+            return NamespaceAwareCachingCatalog.wrap(catalog, cacheExpirationMs);
+        } else {
+            return catalog;
+        }
     }
 }

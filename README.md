@@ -15,6 +15,7 @@ The Iceberg mode was added recently. It's currenly in the "alpha" stage, but cou
 
 - [Configuration](./docs/configs.rst)
 - [Metrics](./docs/metrics.rst)
+- [Kafka compatibility and release policy](./RELEASES.md)
 
 ## Getting started
 
@@ -65,7 +66,7 @@ rsm.config.storage.backend.class=io.aiven.kafka.tieredstorage.storage.gcs.GcsSto
 rsm.config.storage.gcs.bucket.name=my-bucket
 rsm.config.storage.gcs.credentials.default=true
 # The prefix can be skipped:
-#rsm.config.storage.key.prefix: "some/prefix/"
+#rsm.config.key.prefix=some/prefix/
 
 # ----- Configure the fetch chunk cache -----
 
@@ -95,7 +96,7 @@ However, you probably don't need to change this in production setups.
 bin/kafka-topics.sh --bootstrap-server localhost:9092 \
     --create --topic topic1 \
     --config remote.storage.enable=true \
-    --config segment.bytes=512000 \
+    --config segment.bytes=1048576 \
     --config local.retention.bytes=1 \
     --config retention.bytes=10000000000000
    

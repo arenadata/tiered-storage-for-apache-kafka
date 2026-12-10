@@ -18,10 +18,10 @@ plugins {
     id 'com.gradleup.shadow' version '8.3.5'
 }
 
-archivesBaseName = "storage-s3"
+base.archivesName = "storage-s3"
 
 ext {
-    wireMockVersion = "3.13.1"
+    wireMockVersion = "3.13.2"
 }
 
 dependencies {
@@ -39,8 +39,7 @@ dependencies {
 
     testImplementation(testFixtures(project(":storage:core")))
 
-    testImplementation "org.testcontainers:junit-jupiter:$testcontainersVersion"
-    testImplementation "org.testcontainers:localstack:$testcontainersVersion"
+    testImplementation "org.testcontainers:testcontainers-junit-jupiter:$testcontainersVersion"
 
     integrationTestImplementation("org.wiremock:wiremock:$wireMockVersion") {
         exclude group: "org.slf4j"

@@ -36,6 +36,7 @@ import java.util.stream.Stream;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.AlterConfigOp;
 import org.apache.kafka.clients.admin.ConfigEntry;
+import org.apache.kafka.clients.admin.CreateTopicsResult;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.clients.admin.RecordsToDelete;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -68,16 +69,15 @@ import org.junit.jupiter.api.extension.TestWatcher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.KafkaContainer;
 import org.testcontainers.containers.Network;
 import org.testcontainers.containers.output.Slf4jLogConsumer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.utility.DockerImageName;
 
 import static java.util.stream.Collectors.groupingBy;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.fail;
 import static org.awaitility.Awaitility.await;
 
 /**
@@ -113,8 +113,8 @@ abstract class SingleBrokerTest {
 
     static final int CHUNK_SIZE = 1024;  // TODO something more reasonable?
     // segment sizes not aligned to chunk size
-    static final int SEGMENT_SIZE_T0 = 256 * CHUNK_SIZE + CHUNK_SIZE / 2;
-    static final int SEGMENT_SIZE_T1 = 123 * CHUNK_SIZE + 123;
+    static final int SEGMENT_SIZE_T0 = 1024 * CHUNK_SIZE + CHUNK_SIZE / 2;
+    static final int SEGMENT_SIZE_T1 = 1025 * CHUNK_SIZE + 123;
 
     static final Duration TOTAL_RETENTION = Duration.ofHours(1);
     static final Duration LOCAL_RETENTION = Duration.ofSeconds(5);
@@ -169,10 +169,11 @@ abstract class SingleBrokerTest {
             throw new RuntimeException(e);
         }
 
-        kafka = new KafkaContainer(DockerImageName.parse("aivenoy/kafka-with-ts-plugin")
-            .asCompatibleSubstituteFor("confluentinc/cp-kafka")
+        kafka = new KafkaContainer(DockerImageName.parse("aivenoy/kafka-with-ts-plugin:e2e")
+            .asCompatibleSubstituteFor("apache/kafka")
         )
             .withEnv("KAFKA_AUTO_CREATE_TOPICS_ENABLE", "false")
+            .withEnv("KAFKA_LOG_DIRS", KAFKA_DATA_DIR_CONTAINER)
             .withEnv("KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS", "10000")
             // enable tiered storage
             .withEnv("KAFKA_REMOTE_LOG_STORAGE_SYSTEM_ENABLE", "true")
@@ -250,24 +251,16 @@ abstract class SingleBrokerTest {
                 "local.retention.ms", Long.toString(LOCAL_RETENTION.toMillis())
             ));
         final var topicsToCreate = List.of(newTopic0, newTopic1);
-        adminClient.createTopics(topicsToCreate)
-            .all()
-            .get(30, TimeUnit.SECONDS);
+        // Topic IDs are taken from the create response: in KRaft, the broker metadata cache that serves
+        // describeTopics may not have caught up with the controller yet.
+        final CreateTopicsResult createTopicsResult = adminClient.createTopics(topicsToCreate);
+        createTopicsResult.all().get(30, TimeUnit.SECONDS);
+        final Uuid topic0Id = createTopicsResult.topicId(TOPIC_0).get();
+        final Uuid topic1Id = createTopicsResult.topicId(TOPIC_1).get();
 
-        adminClient.describeTopics(List.of(TOPIC_0, TOPIC_1))
-            .allTopicNames()
-            .get(30, TimeUnit.SECONDS)
-            .values()
-            .forEach(td -> {
-                if (td.name().equals(TOPIC_0)) {
-                    t0p0 = new TopicIdPartition(td.topicId(), TP_0_0);
-                    t0p1 = new TopicIdPartition(td.topicId(), TP_0_1);
-                } else if (td.name().equals(TOPIC_1)) {
-                    t1p0 = new TopicIdPartition(td.topicId(), TP_1_0);
-                } else {
-                    fail("Unknown topic %s", td);
-                }
-            });
+        t0p0 = new TopicIdPartition(topic0Id, TP_0_0);
+        t0p1 = new TopicIdPartition(topic0Id, TP_0_1);
+        t1p0 = new TopicIdPartition(topic1Id, TP_1_0);
         userTopicIdPartitions = List.of(t0p0, t0p1, t1p0);
 
         LOG.info("Topics {} created successfully", topicsToCreate);

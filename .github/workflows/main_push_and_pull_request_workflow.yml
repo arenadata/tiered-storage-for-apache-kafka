@@ -1,16 +1,43 @@
-# The workflow to check main after push.
+# The workflow to check main and the release branches after push.
+# The build and tests run against the default Kafka version. The extra legs check that the
+# same source compiles and passes the unit tests on other supported Kafka versions.
 name: Main checks after push and during pull requests
 on:
   push:
-    branches: [ 'main' ]
+    branches: [ 'main', 'release/**' ]
   pull_request:
 jobs:
   build:
     strategy:
       matrix:
         java-version: [ 17, 21 ]
-    name: Build on ${{ matrix.runs-on }} with jdk ${{ matrix.java-version }}
+        # Empty for the base legs. It makes each include below a new job.
+        kafka-version: [ '' ]
+        include:
+          - java-version: 17
+            kafka-version: 3.8.0
+          - java-version: 17
+            kafka-version: 3.9.0
+          - java-version: 17
+            kafka-version: 4.0.0
+          - java-version: 17
+            kafka-version: 4.2.0
+          - java-version: 21
+            kafka-version: 4.2.0
+          - java-version: 17
+            kafka-version: 4.3.0
+          - java-version: 21
+            kafka-version: 4.3.0
+          - java-version: 17
+            kafka-version: 4.4.0
+          - java-version: 21
+            kafka-version: 4.4.0
+          - java-version: 25
+            kafka-version: 4.4.0
+    name: Build with jdk ${{ matrix.java-version }} and Kafka ${{ matrix.kafka-version || 'default' }}
     runs-on: ubuntu-latest
+    env:
+      ORG_GRADLE_PROJECT_kafkaVersion: ${{ matrix.kafka-version }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -22,6 +49,9 @@ jobs:
           java-version: ${{ matrix.java-version }}
           distribution: temurin
 
+      - name: Show Kafka version
+        run: ./gradlew -q :core:dependencyInsight --configuration compileClasspath --dependency kafka-clients | awk 'NR==1' | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Build with Gradle
         run: make build
 
@@ -29,13 +59,14 @@ jobs:
         run: make test
 
       - name: Run integration tests
+        if: ${{ !matrix.kafka-version }}
         run: make integration_test
 
       - name: Upload build reports
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: build-reports-${{ matrix.java-version }}
+          name: build-reports-${{ matrix.java-version }}${{ matrix.kafka-version && format('-kafka-{0}', matrix.kafka-version) || '' }}
           path: '**/build/reports/**'
   e2e_test:
     strategy:
@@ -50,8 +81,14 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Set up JDK ${{ matrix.java-version }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ matrix.java-version }}
+          distribution: temurin
+
       - name: Build Docker image
-        run: make docker_image
+        run: make docker_image_e2e
 
       - name: Run E2E tests
         timeout-minutes: 30

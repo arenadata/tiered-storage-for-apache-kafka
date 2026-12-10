@@ -20,12 +20,14 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import io.aiven.kafka.tieredstorage.storage.BaseStorageTest;
 import io.aiven.kafka.tieredstorage.storage.ObjectKey;
+import io.aiven.kafka.tieredstorage.storage.S3Container;
 import io.aiven.kafka.tieredstorage.storage.StorageBackend;
 import io.aiven.kafka.tieredstorage.storage.StorageBackendException;
 import io.aiven.kafka.tieredstorage.storage.TestObjectKey;
@@ -38,10 +40,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
-import org.testcontainers.containers.localstack.LocalStackContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.shaded.org.apache.commons.lang3.RandomStringUtils;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -58,7 +58,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Testcontainers
 public class S3StorageTest extends BaseStorageTest {
     @Container
-    private static final LocalStackContainer LOCALSTACK = S3TestContainer.container();
+    private static final S3Container S3 = new S3Container();
     private static final int PART_SIZE = 8 * 1024 * 1024; // 8MiB
 
     private static S3Client s3Client;
@@ -68,13 +68,14 @@ public class S3StorageTest extends BaseStorageTest {
     @BeforeAll
     static void setUpClass() {
         s3Client = S3Client.builder()
-            .region(Region.of(LOCALSTACK.getRegion()))
-            .endpointOverride(LOCALSTACK.getEndpointOverride(LocalStackContainer.Service.S3))
+            .forcePathStyle(true)
+            .region(Region.of(S3Container.REGION))
+            .endpointOverride(S3.endpoint())
             .credentialsProvider(
                 StaticCredentialsProvider.create(
                     AwsBasicCredentials.create(
-                        LOCALSTACK.getAccessKey(),
-                        LOCALSTACK.getSecretKey()
+                        S3Container.ACCESS_KEY,
+                        S3Container.SECRET_KEY
                     )
                 )
             )
@@ -99,10 +100,10 @@ public class S3StorageTest extends BaseStorageTest {
         final S3Storage s3Storage = new S3Storage();
         final Map<String, Object> configs = Map.of(
             "s3.bucket.name", bucketName,
-            "s3.region", LOCALSTACK.getRegion(),
-            "s3.endpoint.url", LOCALSTACK.getEndpointOverride(LocalStackContainer.Service.S3).toString(),
-            "aws.access.key.id", LOCALSTACK.getAccessKey(),
-            "aws.secret.access.key", LOCALSTACK.getSecretKey(),
+            "s3.region", S3Container.REGION,
+            "s3.endpoint.url", S3.endpoint().toString(),
+            "aws.access.key.id", S3Container.ACCESS_KEY,
+            "aws.secret.access.key", S3Container.SECRET_KEY,
             "s3.path.style.access.enabled", true,
             "s3.multipart.upload.part.size", PART_SIZE
         );
@@ -118,13 +119,33 @@ public class S3StorageTest extends BaseStorageTest {
     }
 
     @Test
+    void logSegmentStreamStartsWithWholePart() throws IOException {
+        final var key = new TestObjectKey("prefix/topic-0/00000000000000000000-id.log");
+        try (final var os = ((S3Storage) storage()).s3OutputStream(key)) {
+            assertThat(os.bufferCapacity()).isEqualTo(PART_SIZE);
+        }
+    }
+
+    @Test
+    void otherObjectStreamsStartSmall() throws IOException {
+        for (final String suffix : List.of("indexes", "rsm-manifest")) {
+            final var key = new TestObjectKey("prefix/topic-0/00000000000000000000-id." + suffix);
+            try (final var os = ((S3Storage) storage()).s3OutputStream(key)) {
+                assertThat(os.bufferCapacity()).isEqualTo(S3UploadOutputStream.SMALL_OBJECT_BUFFER_SIZE);
+            }
+        }
+    }
+
+    @Test
     void testUploadANewFileWithBigSize() throws StorageBackendException, IOException {
         final String content = generateFileContentWithSizeOverPartLimit();
         uploadContentAsFileAndVerify(content);
     }
 
     private static String generateFileContentWithSizeOverPartLimit() {
-        return RandomStringUtils.randomAlphabetic(PART_SIZE + 1);
+        return new Random().ints(PART_SIZE + 1, 'a', 'z' + 1)
+            .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
+            .toString();
     }
 
     @Test

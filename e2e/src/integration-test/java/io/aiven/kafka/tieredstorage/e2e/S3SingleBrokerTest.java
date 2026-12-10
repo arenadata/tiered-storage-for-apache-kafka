@@ -16,7 +16,6 @@
 
 package io.aiven.kafka.tieredstorage.e2e;
 
-import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -24,12 +23,10 @@ import java.util.stream.Collectors;
 import org.apache.kafka.common.TopicIdPartition;
 import org.apache.kafka.common.Uuid;
 
+import io.aiven.kafka.tieredstorage.storage.S3Container;
+
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
-import org.testcontainers.Testcontainers;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.startupcheck.OneShotStartupCheckStrategy;
-import org.testcontainers.utility.DockerImageName;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
@@ -38,81 +35,55 @@ import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 import software.amazon.awssdk.services.s3.model.ListObjectsV2Response;
 import software.amazon.awssdk.services.s3.model.S3Object;
 
-public class S3MinioSingleBrokerTest extends SingleBrokerTest {
+public class S3SingleBrokerTest extends SingleBrokerTest {
 
-    static final int MINIO_PORT = 9000;
-    static final GenericContainer<?> MINIO = new GenericContainer<>(DockerImageName.parse("minio/minio"))
-        .withCommand("server", "/data", "--console-address", ":9090")
-        .withExposedPorts(MINIO_PORT)
+    static final String S3_NETWORK_ALIAS = "s3";
+    static final S3Container S3 = new S3Container()
         .withNetwork(NETWORK)
-        .withNetworkAliases("minio");
-    static final String ACCESS_KEY_ID = "minioadmin";
-    static final String SECRET_ACCESS_KEY = "minioadmin";
-    static final String REGION = "us-east-1";
+        .withNetworkAliases(S3_NETWORK_ALIAS);
     static final String BUCKET = "test-bucket";
 
     static S3Client s3Client;
 
     @BeforeAll
     static void init() throws Exception {
-        MINIO.start();
-
-        final String minioServerUrl = String.format("http://minio:%s", MINIO_PORT);
-
-        createBucket(minioServerUrl);
+        S3.start();
 
         initializeS3Client();
+        s3Client.createBucket(b -> b.bucket(BUCKET));
 
+        final String endpointUrl = String.format("http://%s:%s", S3_NETWORK_ALIAS, S3Container.S3_PORT);
         setupKafka(kafka -> kafka.withEnv("KAFKA_RSM_CONFIG_STORAGE_BACKEND_CLASS",
                 "io.aiven.kafka.tieredstorage.storage.s3.S3Storage")
             .withEnv("KAFKA_REMOTE_LOG_STORAGE_MANAGER_CLASS_PATH",
                 "/tiered-storage-for-apache-kafka/core/*:/tiered-storage-for-apache-kafka/s3/*")
             .withEnv("KAFKA_RSM_CONFIG_STORAGE_S3_BUCKET_NAME", BUCKET)
-            .withEnv("KAFKA_RSM_CONFIG_STORAGE_S3_REGION", REGION)
+            .withEnv("KAFKA_RSM_CONFIG_STORAGE_S3_REGION", S3Container.REGION)
             .withEnv("KAFKA_RSM_CONFIG_STORAGE_S3_PATH_STYLE_ACCESS_ENABLED", "true")
-            .withEnv("KAFKA_RSM_CONFIG_STORAGE_AWS_ACCESS_KEY_ID", ACCESS_KEY_ID)
-            .withEnv("KAFKA_RSM_CONFIG_STORAGE_AWS_SECRET_ACCESS_KEY", SECRET_ACCESS_KEY)
-            .withEnv("KAFKA_RSM_CONFIG_STORAGE_S3_ENDPOINT_URL", minioServerUrl)
-            .dependsOn(MINIO));
+            .withEnv("KAFKA_RSM_CONFIG_STORAGE_AWS_ACCESS_KEY_ID", S3Container.ACCESS_KEY)
+            .withEnv("KAFKA_RSM_CONFIG_STORAGE_AWS_SECRET_ACCESS_KEY", S3Container.SECRET_KEY)
+            .withEnv("KAFKA_RSM_CONFIG_STORAGE_S3_ENDPOINT_URL", endpointUrl)
+            .dependsOn(S3));
     }
 
     private static void initializeS3Client() {
-        final Integer mappedPort = MINIO.getFirstMappedPort();
-        Testcontainers.exposeHostPorts(mappedPort);
         s3Client = S3Client.builder()
-            .region(Region.of(REGION))
-            .endpointOverride(URI.create("http://localhost:" + mappedPort))
+            .region(Region.of(S3Container.REGION))
+            .endpointOverride(S3.endpoint())
             .credentialsProvider(
                 StaticCredentialsProvider.create(
-                    AwsBasicCredentials.create(ACCESS_KEY_ID, SECRET_ACCESS_KEY)
+                    AwsBasicCredentials.create(S3Container.ACCESS_KEY, S3Container.SECRET_KEY)
                 )
             )
             .forcePathStyle(true)
             .build();
-        s3Client.listBuckets().buckets()
-            .forEach(bucket -> LOG.info("S3 bucket: {}", bucket.name()));
-    }
-
-    private static void createBucket(final String minioServerUrl) {
-        final String cmd =
-            "/usr/bin/mc alias set local "
-                + minioServerUrl + " " + ACCESS_KEY_ID + " " + SECRET_ACCESS_KEY + " --api s3v4 &&"
-                + "/usr/bin/mc mb local/test-bucket;\n";
-
-        final GenericContainer<?> mcContainer = new GenericContainer<>("minio/mc")
-            .withNetwork(NETWORK)
-            .withStartupCheckStrategy(new OneShotStartupCheckStrategy())
-            .withCreateContainerCmdModifier(containerCommand -> containerCommand
-                .withTty(true)
-                .withEntrypoint("/bin/sh", "-c", cmd));
-        mcContainer.start();
     }
 
     @AfterAll
     static void cleanup() {
         stopKafka();
 
-        MINIO.stop();
+        S3.stop();
 
         cleanupStorage();
     }
