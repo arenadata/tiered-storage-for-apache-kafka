@@ -17,7 +17,7 @@
 // JMH execution borrowed from https://github.com/apache/kafka/blob/trunk/jmh-benchmarks
 
 plugins {
-    id 'com.github.johnrengelman.shadow' version '8.1.1'
+    id 'com.gradleup.shadow' version '8.3.5'
 }
 
 shadowJar {
@@ -30,8 +30,8 @@ ext {
 
 dependencies {
     implementation project(':core')
-    implementation group: "io.arenadata.kafka", name: "kafka-storage-api", version: kafkaVersion
-    implementation group: "io.arenadata.kafka", name: "kafka-clients", version: kafkaVersion
+    implementation group: "org.apache.kafka", name: "kafka-storage-api", version: kafkaVersion
+    implementation group: "org.apache.kafka", name: "kafka-clients", version: kafkaVersion
 
     implementation "org.openjdk.jmh:jmh-core:$jmhVersion"
     implementation "org.openjdk.jmh:jmh-core-benchmarks:$jmhVersion"
